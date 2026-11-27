@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html;charset=utf-8" >
+<title>지구 3D 모델</title>
+
+<script id="vertex-shader" type="x-shader/x-vertex">
+attribute vec4 vPosition;
+attribute vec4 vNormal;
+attribute vec4 vColor;
+
+varying vec3 N, L, E;
+varying vec4 fColor;
+
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat3 normalMatrix;
+uniform vec4 lightPosition;
+
+void main()
+{
+    vec3 pos = (modelViewMatrix * vPosition).xyz;
+    L = normalize( lightPosition.xyz );
+    E = -normalize( pos );
+    N = normalize( normalMatrix * vNormal.xyz );
+    fColor = vColor;
+    gl_Position = projectionMatrix * modelViewMatrix * vPosition;
+}
+</script>
+
+<script id="fragment-shader" type="x-shader/x-fragment">
+precision mediump float;
+
+uniform vec4 lightAmbient;
+uniform vec4 lightDiffuse;
+uniform vec4 lightSpecular;
+uniform float shininess;
+
+varying vec3 N, L, E;
+varying vec4 fColor;
+
+void main()
+{
+    vec3 H = normalize( L + E );
+
+    vec4 ambient = lightAmbient * fColor;
+
+    float Kd = max( dot(L, N), 0.0 );
+    vec4 diffuse = Kd * lightDiffuse * fColor;
+
+    float Ks = pow( max(dot(N, H), 0.0), shininess );
+    vec4 specular = Ks * lightSpecular;
+
+    if ( dot(L, N) < 0.0 ) specular = vec4(0.0, 0.0, 0.0, 1.0);
+
+    gl_FragColor = ambient + diffuse + specular;
+    gl_FragColor.a = 1.0;
+}
+</script>
+
+<script type="text/javascript" src="../Common/webgl-utils.js"></script>
+<script type="text/javascript" src="../Common/initShaders.js"></script>
+<script type="text/javascript" src="../Common/MV.js"></script>
+<script type="text/javascript" src="earth.js"></script>
+</head>
+
+<body>
+<canvas id="gl-canvas" width="512" height="512">
+Oops ... your browser doesn't support the HTML5 canvas element
+</canvas>
+<p>
+자전 속도 <input id="spinSlider" type="range" min="0" max="1" step="0.1" value="0.2"><br>
+고도 과장 배율 <input id="exSlider" type="range" min="0" max="100" step="10" value="40"><br>
+분할 횟수 <input id="subSlider" type="range" min="3" max="6" step="1" value="5">
+</p>
+</body>
+</html>
