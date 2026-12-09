@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebGL 태양계 시뮬레이터</title>
+
+<!--
+  셰이더는 실습 Chap6 shadedSphere4(단편별, Phong)와
+  지구 과제(earth.html)의 셰이더를 바탕으로, 텍스쳐(Chap7 textureCube)·방사 항·거리 감쇠를 더했다.
+
+  mode (그리기 방식)
+    0 = 조명 + 텍스쳐 (행성·달·구름·고리)
+    1 = 방사 (태양, 코로나) : 텍스쳐 색 × 방사 색, 알파는 텍스쳐 알파
+    2 = 단색 (궤도선, 별, 고르기용 색)
+-->
+
+<!-- =========================================================
+     셰이더: 단편별 셰이딩 (Phong) — shadedSphere4, 지구 과제
+     ========================================================= -->
+<script id="vertex-phong" type="x-shader/x-vertex">
+attribute vec4 vPosition;
+attribute vec4 vNormal;
+attribute vec2 vTexCoord;
+
+uniform mat4 modelViewMatrix;
+uniform mat4 projectionMatrix;
+uniform mat3 normalMatrix;
+uniform float pointSize;
+
+varying vec3 fPos;
+varying vec3 fNormal;
+varying vec2 fTexCoord;
+
+void main()
+{
+    fPos = (modelViewMatrix * vPosition).xyz;
+    fNormal = normalMatrix * vNormal.xyz;
+    fTexCoord = vTexCoord;
+    gl_PointSize = pointSize;
+    gl_Position = projectionMatrix * modelViewMatrix * vPosition;
+}
+</script>
+
+<script id="fragment-phong" type="x-shader/x-fragment">
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;      // 태양과의 거리 제곱(d²)이 커서 가능하면 highp
+#else
+precision mediump float;
+#endif
+
+varying vec3 fPos;
+varying vec3 fNormal;
+varying vec2 fTexCoord;
+
+uniform vec4 lightPosition;
+uniform vec4 ambientProduct, diffuseProduct, specularProduct;
+uniform float shininess;
+uniform vec3 attenuation;
+uniform float mode;
+uniform float twoSided;
+uniform sampler2D texture;
+uniform sampler2D nightTexture;
+uniform float useNight;
+uniform vec4 color;
+uniform vec3 emission;
+
+void main()
+{
+    if (mode > 1.5) {
+        gl_FragColor = color;
+    } else {
+        vec4 t = texture2D(texture, fTexCoord);
+        if (mode > 0.5) {
+            gl_FragColor = vec4(t.rgb * emission, t.a);
+        } else {
+            vec3 L = lightPosition.xyz - fPos;
+            float d = length(L);
+            L = L / d;
+            vec3 E = normalize(-fPos);
+            vec3 H = normalize(L + E);
+            vec3 N = normalize(fNormal);
+
+            float LdotN = dot(L, N);
+            if (twoSided > 0.5 && LdotN < 0.0) { N = -N; LdotN = -LdotN; }
+            float Kd = max(LdotN, 0.0);
+            float Ks = pow(max(dot(N, H), 0.0), shininess);
+            if (LdotN < 0.0) Ks = 0.0;
+
+            float att = 1.0 / (attenuation.x + attenuation.y * d + attenuation.z * d * d);
+
+            vec3 c = t.rgb * (ambientProduct.rgb + att * Kd * diffuseProduct.rgb);
+            vec3 spec = att * Ks * specularProduct.rgb;
+            if (useNight > 0.5) {
+                vec4 night = texture2D(nightTexture, fTexCoord);
+                c += night.rgb * clamp((0.25 - LdotN) / 0.30, 0.0, 1.0) * 1.4;
+                spec *= mix(1.0, 0.12, night.a);
+            }
+            gl_FragColor = vec4(c + spec, t.a);
+        }
+    }
+}
+</script>
+
+<script src="Common/webgl-utils.js"></script>
+<script src="Common/initShaders.js"></script>
+<script src="Common/MV.js"></script>
+<script src="planets.js"></script>
+<script src="textures.js"></script>
+<script src="solar.js"></script>
+</head>
+
+<body>
+<canvas id="gl-canvas" width="1024" height="640">
+Oops ... your browser doesn't support the HTML5 canvas element
+</canvas>
+
+<p>
+<button id="btnPlay">일시정지</button>
+배속 <input id="speedSlider" type="range" min="0.1" max="10" step="0.1" value="1">
+<span id="speedValue">1.0×</span>
+<select id="planetMenu"><option value="-1">(선택 안 함)</option></select>
+<button id="btnReset">시점 초기화</button>
+<button id="btnMoonView">지구에서 달 보기</button>
+</p>
+
+<p>
+<input type="checkbox" id="chkOrbit" checked>궤도선
+<input type="checkbox" id="chkCorona" checked>코로나
+<input type="checkbox" id="chkEarthFx" checked>지구 밤·구름
+<input type="checkbox" id="chkMoons" checked>달
+<input type="checkbox" id="chkRing" checked>토성 고리
+<input type="checkbox" id="chkStars" checked>별
+</p>
+
+<p id="status"></p>
+<p id="info"></p>
+</body>
+</html>
